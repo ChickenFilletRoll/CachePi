@@ -1,4 +1,4 @@
-name: Build BasePi
+name: Build CachePi
 
 on:
   workflow_dispatch:
@@ -26,15 +26,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Add BasePi config and packages
+      - name: Add BasePi and CachePi stages
         run: |
           cp config pi-gen/config
           rm -f pi-gen/stage2/EXPORT_IMAGE
+          rm -f custom-stage/EXPORT_IMAGE
           cp -r custom-stage pi-gen/stage-basepi
+          cp -r cachepi-stage pi-gen/stage-cachepi
           chmod +x pi-gen/stage-basepi/prerun.sh
           chmod +x pi-gen/stage-basepi/00-install-apps/01-run.sh
+          chmod +x pi-gen/stage-cachepi/prerun.sh
+          chmod +x pi-gen/stage-cachepi/00-install-cachepi/01-run.sh
 
-      - name: Build BasePi image
+      - name: Build CachePi image
         run: |
           cd pi-gen
           ./build-docker.sh
@@ -43,37 +47,28 @@ jobs:
         run: |
           cd pi-gen/deploy
           unzip *.zip
-          mv *.img BasePi.bin
-          zip BasePi-Chromebook.zip BasePi.bin
+          mv *.img CachePi.bin
+          zip CachePi-Chromebook.zip CachePi.bin
 
-      - name: Verify BasePi image contents
+      - name: Verify CachePi image contents
         run: |
-          LOOP_DEV=$(sudo losetup -fP --show pi-gen/deploy/BasePi.bin)
-          mkdir -p mnt_basepi
-          sudo mount ${LOOP_DEV}p2 mnt_basepi
-          sudo mount ${LOOP_DEV}p1 mnt_basepi/boot/firmware
+          LOOP_DEV=$(sudo losetup -fP --show pi-gen/deploy/CachePi.bin)
+          mkdir -p mnt_cachepi
+          sudo mount ${LOOP_DEV}p2 mnt_cachepi
 
-          echo "=== Checking Boot Partition ==="
-          ls -lh mnt_basepi/boot/firmware/kernel8.img mnt_basepi/boot/firmware/bcm2710-rpi-3-b.dtb
-
-          echo "=== Checking Custom Welcome Banner ==="
-          cat mnt_basepi/etc/motd
-
-          echo "=== Running ARM64 Verification Inside BasePi ==="
-          sudo chroot mnt_basepi /bin/bash -c "
+          sudo chroot mnt_cachepi /bin/bash -c "
             set -e
             fastfetch --pipe
-            python3 -c 'import gpiozero, lgpio; print(\"GPIO libraries OK!\")'
-            which gpiodetect i2cdetect htop nano curl wget unzip
-            id pi
+            python3 -c 'import customtkinter, gpxpy, PIL; print(\"CachePi Native GUI stack OK!\")'
+            which gpsbabel
+            ls -la /opt/cachepi/cachepi_gui.py /home/pi/start-cachepi.sh
           "
 
-          sudo umount mnt_basepi/boot/firmware
-          sudo umount mnt_basepi
+          sudo umount mnt_cachepi
           sudo losetup -d $LOOP_DEV
 
-      - name: Upload BasePi image
+      - name: Upload CachePi image
         uses: actions/upload-artifact@v4
         with:
-          name: BasePi-Image
-          path: pi-gen/deploy/BasePi-Chromebook.zip
+          name: CachePi-Image
+          path: pi-gen/deploy/CachePi-Chromebook.zip
